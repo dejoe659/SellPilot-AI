@@ -2,94 +2,10 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { useFormStatus } from "react-dom";
-import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
-import {
-  createBusiness,
-  forgotPassword,
-  resetPassword,
-  signIn,
-  signUp,
-  type FormState,
-} from "@/lib/actions/auth";
+import { createBusiness, forgotPassword, resetPassword, signIn, signUp, type FormState } from "@/lib/actions/auth";
+import { Banner, Field, SubmitButton } from "@/components/ui/form";
 
 const initial: FormState = {};
-
-function SubmitButton({ children }: { children: React.ReactNode }) {
-  const { pending } = useFormStatus();
-  return (
-    <button type="submit" disabled={pending} className="btn-primary w-full py-3">
-      {pending && <Loader2 className="h-4 w-4 animate-spin" />}
-      {children}
-    </button>
-  );
-}
-
-function Field({
-  label,
-  name,
-  type = "text",
-  placeholder,
-  autoComplete,
-  state,
-  hint,
-  required = true,
-}: {
-  label: string;
-  name: string;
-  type?: string;
-  placeholder?: string;
-  autoComplete?: string;
-  state: FormState;
-  hint?: string;
-  required?: boolean;
-}) {
-  const errors = state.fieldErrors?.[name];
-  return (
-    <div>
-      <label htmlFor={name} className="label">
-        {label}
-      </label>
-      <input
-        id={name}
-        name={name}
-        type={type}
-        placeholder={placeholder}
-        autoComplete={autoComplete}
-        required={required}
-        aria-invalid={!!errors}
-        aria-describedby={errors ? `${name}-error` : undefined}
-        className={`input ${errors ? "border-red-300 focus:border-red-400 focus:ring-red-100" : ""}`}
-      />
-      {hint && !errors && <p className="mt-1 text-xs text-navy-400">{hint}</p>}
-      {errors && (
-        <p id={`${name}-error`} className="mt-1 text-xs font-medium text-red-600">
-          {errors[0]}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function Banner({ state }: { state: FormState }) {
-  if (state.error) {
-    return (
-      <div role="alert" className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700">
-        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-        {state.error}
-      </div>
-    );
-  }
-  if (state.success) {
-    return (
-      <div role="status" className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-sm text-emerald-700">
-        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-        {state.success}
-      </div>
-    );
-  }
-  return null;
-}
 
 export function LoginForm({ next }: { next?: string }) {
   const [state, action] = useActionState(signIn, initial);
@@ -144,11 +60,19 @@ export function ForgotPasswordForm() {
   );
 }
 
-export function ResetPasswordForm() {
+export function ResetPasswordForm({ token }: { token: string }) {
   const [state, action] = useActionState(resetPassword, initial);
   return (
     <form action={action} className="space-y-4" noValidate>
       <Banner state={state} />
+      {state.error && (
+        <p className="text-sm">
+          <Link href="/forgot-password" className="font-semibold text-electric-600 hover:text-electric-700">
+            Request a new reset link
+          </Link>
+        </p>
+      )}
+      <input type="hidden" name="token" value={token} />
       <Field label="New password" name="password" type="password" placeholder="Create a new password" autoComplete="new-password" hint="At least 8 characters, with letters and numbers." state={state} />
       <Field label="Confirm new password" name="confirmPassword" type="password" placeholder="Repeat your password" autoComplete="new-password" state={state} />
       <SubmitButton>Update password</SubmitButton>

@@ -2,7 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { createClient } from "@/lib/supabase/server";
+import { getPool, pgErrorCode, withUser } from "@/lib/db";
+import { generateToken, hashPassword, hashToken, verifyDummy, verifyPassword } from "@/lib/auth/password";
+import { createSession, destroySession, getSessionUser } from "@/lib/auth/session";
+import { sendPasswordResetEmail } from "@/lib/email";
 
 export type FormState = {
   error?: string;
@@ -10,12 +13,13 @@ export type FormState = {
   fieldErrors?: Record<string, string[] | undefined>;
 };
 
-const siteUrl = () => process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+const siteUrl = () => (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
 
-const email = z.string().trim().toLowerCase().email("Enter a valid email address");
+const email = z.string().trim().toLowerCase().email("Enter a valid email address").max(254);
 const password = z
   .string()
   .min(8, "Use at least 8 characters")
+  .max(128, "Use at most 128 characters")
   .regex(/[A-Za-z]/, "Include at least one letter")
   .regex(/[0-9]/, "Include at least one number");
 
@@ -23,15 +27,6 @@ const password = z
 function safeNext(value: FormDataEntryValue | null, fallback = "/dashboard") {
   const next = typeof value === "string" ? value : "";
   return next.startsWith("/") && !next.startsWith("//") ? next : fallback;
-}
-
-function friendlyAuthError(message: string) {
-  const m = message.toLowerCase();
-  if (m.includes("invalid login credentials")) return "Incorrect email or password.";
-  if (m.includes("email not confirmed")) return "Please confirm your email first. Check your inbox.";
-  if (m.includes("already registered")) return "An account with this email already exists. Try signing in.";
-  if (m.includes("rate limit")) return "Too many attempts. Please wait a minute and try again.";
-  return "Something went wrong. Please try again.";
 }
 
 export async function signUp(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -50,35 +45,51 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
 
   if (!parsed.success) return { fieldErrors: parsed.error.flatten().fieldErrors };
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signUp({
-    email: parsed.data.email,
-    password: parsed.data.password,
-    options: {
-      data: { full_name: parsed.data.fullName },
-      emailRedirectTo: `${siteUrl()}/auth/callback?next=/onboarding`,
-    },
-  });
+  let userId: string;
+  try {
+    const { rows } = await getPool().query("select auth_register($1, $2, $3) as id", [
+      parsed.data.email,
+      parsed.data.fullName,
+      await hashPassword(parsed.data.password),
+    ]);
+    userId = rows[0].id;
+  } catch (error) {
+    if (pgErrorCode(error) === "23505") return { error: "An account with this email already exists. Try signing in." };
+    console.error("signUp failed", error);
+    return { error: "Something went wrong. Please try again." };
+  }
 
-  if (error) return { error: friendlyAuthError(error.message) };
-
-  // Email confirmation disabled -> session exists immediately.
-  if (data.session) redirect("/onboarding");
-
-  return { success: "Account created! Check your email for a confirmation link to continue." };
+  await createSession(userId);
+  redirect("/onboarding");
 }
 
 export async function signIn(_prev: FormState, formData: FormData): Promise<FormState> {
   const parsed = z
-    .object({ email, password: z.string().min(1, "Enter your password") })
+    .object({ email, password: z.string().min(1, "Enter your password").max(128) })
     .safeParse(Object.fromEntries(formData));
 
   if (!parsed.success) return { fieldErrors: parsed.error.flatten().fieldErrors };
 
-  const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword(parsed.data);
-  if (error) return { error: friendlyAuthError(error.message) };
+  const pool = getPool();
+  const { rows } = await pool.query<{ id: string; password_hash: string; locked_until: Date | null }>(
+    "select * from auth_find_credentials($1)",
+    [parsed.data.email],
+  );
+  const account = rows[0];
 
+  if (!account) {
+    await verifyDummy(parsed.data.password); // keep timing similar for unknown emails
+    return { error: "Incorrect email or password." };
+  }
+  if (account.locked_until && account.locked_until > new Date()) {
+    return { error: "Too many failed attempts. Please wait 15 minutes or reset your password." };
+  }
+
+  const ok = await verifyPassword(parsed.data.password, account.password_hash);
+  await pool.query("select auth_record_login($1, $2)", [account.id, ok]);
+  if (!ok) return { error: "Incorrect email or password." };
+
+  await createSession(account.id);
   redirect(safeNext(formData.get("next")));
 }
 
@@ -86,10 +97,21 @@ export async function forgotPassword(_prev: FormState, formData: FormData): Prom
   const parsed = z.object({ email }).safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { fieldErrors: parsed.error.flatten().fieldErrors };
 
-  const supabase = await createClient();
-  await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-    redirectTo: `${siteUrl()}/auth/callback?next=/reset-password`,
-  });
+  const token = generateToken();
+  const expires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+  try {
+    const { rows } = await getPool().query("select auth_create_reset($1, $2, $3) as found", [
+      parsed.data.email,
+      hashToken(token),
+      expires,
+    ]);
+    if (rows[0]?.found) {
+      await sendPasswordResetEmail(parsed.data.email, `${siteUrl()}/reset-password?token=${token}`);
+    }
+  } catch (error) {
+    console.error("forgotPassword failed", error);
+  }
 
   // Same response whether or not the account exists (prevents account enumeration).
   return { success: "If an account exists for that email, a reset link is on its way." };
@@ -97,28 +119,34 @@ export async function forgotPassword(_prev: FormState, formData: FormData): Prom
 
 export async function resetPassword(_prev: FormState, formData: FormData): Promise<FormState> {
   const parsed = z
-    .object({ password, confirmPassword: z.string() })
+    .object({ token: z.string().min(20).max(200), password, confirmPassword: z.string() })
     .refine((v) => v.password === v.confirmPassword, {
       path: ["confirmPassword"],
       message: "Passwords do not match",
     })
     .safeParse(Object.fromEntries(formData));
 
-  if (!parsed.success) return { fieldErrors: parsed.error.flatten().fieldErrors };
+  if (!parsed.success) {
+    const fieldErrors = parsed.error.flatten().fieldErrors;
+    if (fieldErrors.token) return { error: "This reset link is invalid. Request a new one." };
+    return { fieldErrors };
+  }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: "This reset link has expired. Request a new one." };
+  const { rows } = await getPool().query("select auth_consume_reset($1, $2) as user_id", [
+    hashToken(parsed.data.token),
+    await hashPassword(parsed.data.password),
+  ]);
+  const userId = rows[0]?.user_id as string | null;
+  if (!userId) return { error: "This reset link has expired or was already used. Request a new one." };
 
-  const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
-  if (error) return { error: friendlyAuthError(error.message) };
-
+  await createSession(userId);
   redirect("/dashboard");
 }
 
 export async function createBusiness(_prev: FormState, formData: FormData): Promise<FormState> {
+  const user = await getSessionUser();
+  if (!user) redirect("/login");
+
   const parsed = z
     .object({
       name: z.string().trim().min(2, "Business name must be at least 2 characters").max(120),
@@ -134,20 +162,23 @@ export async function createBusiness(_prev: FormState, formData: FormData): Prom
 
   if (!parsed.success) return { fieldErrors: parsed.error.flatten().fieldErrors };
 
-  const supabase = await createClient();
-  const { error } = await supabase.rpc("create_business", {
-    p_name: parsed.data.name,
-    p_phone: parsed.data.phone || null,
-    p_address: parsed.data.address || null,
-  });
-
-  if (error) return { error: "We couldn't create your business. Please try again." };
+  try {
+    await withUser(user.id, (db) =>
+      db.query("select create_business($1, $2, $3)", [
+        parsed.data.name,
+        parsed.data.phone || null,
+        parsed.data.address || null,
+      ]),
+    );
+  } catch (error) {
+    console.error("createBusiness failed", error);
+    return { error: "We couldn't create your business. Please try again." };
+  }
 
   redirect("/dashboard");
 }
 
 export async function signOut() {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
+  await destroySession();
   redirect("/login");
 }

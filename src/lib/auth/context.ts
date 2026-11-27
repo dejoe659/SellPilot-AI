@@ -1,50 +1,51 @@
 import { cache } from "react";
-import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
+import { withUser } from "@/lib/db";
+import { getSessionUser } from "@/lib/auth/session";
 
 export type BusinessRole = "owner" | "admin" | "manager" | "cashier";
 
-export type AppContext = {
-  user: { id: string; email: string };
-  profile: { fullName: string };
-  business: { id: string; name: string; currency: string };
-  role: BusinessRole;
-};
+type Business = { id: string; name: string; currency: string };
 
 /**
- * Resolves the signed-in user, their profile and their active business membership.
+ * Resolves the signed-in user and their active business membership.
  * Returns null when signed out; `business`/`role` are null until onboarding is done.
  * Cached per request so layouts and pages share one lookup.
  */
 export const getSessionContext = cache(async () => {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getSessionUser();
   if (!user) return null;
 
-  const [{ data: profile }, { data: memberships }] = await Promise.all([
-    supabase.from("profiles").select("full_name").eq("id", user.id).maybeSingle(),
-    supabase
-      .from("employees")
-      .select("role, business:businesses(id, name, currency)")
-      .eq("user_id", user.id)
-      .eq("status", "active")
-      .order("created_at", { ascending: true })
-      .limit(1),
-  ]);
-
-  const membership = memberships?.[0] as
-    | { role: BusinessRole; business: { id: string; name: string; currency: string } | null }
-    | undefined;
+  const { rows } = await withUser(user.id, (db) =>
+    db.query<{ role: BusinessRole; id: string; name: string; currency: string }>(
+      `select e.role, b.id, b.name, b.currency
+         from employees e join businesses b on b.id = e.business_id
+        where e.user_id = $1 and e.status = 'active'
+        order by e.created_at asc
+        limit 1`,
+      [user.id],
+    ),
+  );
+  const m = rows[0];
 
   return {
-    user: { id: user.id, email: user.email ?? "" },
-    profile: { fullName: (profile?.full_name as string) || user.email?.split("@")[0] || "there" },
-    business: membership?.business ?? null,
-    role: membership?.business ? membership.role : null,
+    user: { id: user.id, email: user.email },
+    profile: { fullName: user.fullName || user.email.split("@")[0] },
+    business: (m ? { id: m.id, name: m.name, currency: m.currency } : null) as Business | null,
+    role: (m?.role ?? null) as BusinessRole | null,
   };
 });
 
 export function hasRole(role: BusinessRole | null, allowed: BusinessRole[]) {
   return !!role && allowed.includes(role);
+}
+
+export const MANAGER_UP: BusinessRole[] = ["owner", "admin", "manager"];
+
+/** For pages and actions: a signed-in user who has finished onboarding, or redirect. */
+export async function requireBusiness() {
+  const ctx = await getSessionContext();
+  if (!ctx) redirect("/login");
+  if (!ctx.business || !ctx.role) redirect("/onboarding");
+  return { ...ctx, business: ctx.business, role: ctx.role };
 }

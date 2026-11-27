@@ -2,13 +2,21 @@
 -- SellPilot AI - Migration 2: helper + RPC functions
 -- =============================================================================
 
+-- ---------- Current user ------------------------------------------------------
+-- The app sets this per transaction:  select set_config('app.user_id', '<uuid>', true)
+-- No setting => NULL => every policy denies (fail closed).
+create or replace function public.current_user_id()
+returns uuid language sql stable as $$
+  select nullif(current_setting('app.user_id', true), '')::uuid;
+$$;
+
 -- ---------- Membership helpers (SECURITY DEFINER avoids RLS recursion) -------
 create or replace function public.is_member(p_business_id uuid)
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (
     select 1 from public.employees e
      where e.business_id = p_business_id
-       and e.user_id = auth.uid()
+       and e.user_id = public.current_user_id()
        and e.status = 'active'
   );
 $$;
@@ -18,7 +26,7 @@ returns boolean language sql stable security definer set search_path = public as
   select exists (
     select 1 from public.employees e
      where e.business_id = p_business_id
-       and e.user_id = auth.uid()
+       and e.user_id = public.current_user_id()
        and e.status = 'active'
        and e.role = any (p_roles)
   );
@@ -31,7 +39,7 @@ returns boolean language sql stable security definer set search_path = public as
     select 1
       from public.employees me
       join public.employees other on other.business_id = me.business_id
-     where me.user_id = auth.uid() and me.status = 'active'
+     where me.user_id = public.current_user_id() and me.status = 'active'
        and other.user_id = p_user_id
   );
 $$;
@@ -45,7 +53,7 @@ create or replace function public.create_business(
 )
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
-  v_uid uuid := auth.uid();
+  v_uid uuid := public.current_user_id();
   v_business_id uuid;
 begin
   if v_uid is null then
@@ -54,8 +62,6 @@ begin
   if p_name is null or char_length(trim(p_name)) < 2 then
     raise exception 'Business name must be at least 2 characters' using errcode = '22023';
   end if;
-
-  insert into public.profiles (id) values (v_uid) on conflict (id) do nothing;
 
   insert into public.businesses (owner_id, name, phone, address)
   values (v_uid, trim(p_name), nullif(trim(p_phone), ''), nullif(trim(p_address), ''))
@@ -218,18 +224,3 @@ begin
   );
 end;
 $$;
-
--- ---------- Lock down function execution -------------------------------------
-revoke all on function public.is_member(uuid)                            from public, anon;
-revoke all on function public.has_role(uuid, public.business_role[])      from public, anon;
-revoke all on function public.shares_business_with(uuid)                  from public, anon;
-revoke all on function public.create_business(text, text, text)           from public, anon;
-revoke all on function public.next_number(uuid, text, text)               from public, anon;
-revoke all on function public.get_dashboard_summary(uuid, int)            from public, anon;
-
-grant execute on function public.is_member(uuid)                          to authenticated;
-grant execute on function public.has_role(uuid, public.business_role[])   to authenticated;
-grant execute on function public.shares_business_with(uuid)               to authenticated;
-grant execute on function public.create_business(text, text, text)        to authenticated;
-grant execute on function public.next_number(uuid, text, text)            to authenticated;
-grant execute on function public.get_dashboard_summary(uuid, int)         to authenticated;

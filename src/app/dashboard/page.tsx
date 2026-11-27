@@ -6,7 +6,7 @@ import { SalesChart } from "@/components/dashboard/sales-chart";
 import { getSessionContext, hasRole } from "@/lib/auth/context";
 import { cn } from "@/lib/cn";
 import { formatNaira, formatNumber } from "@/lib/format";
-import { createClient } from "@/lib/supabase/server";
+import { withUser } from "@/lib/db";
 import type { DashboardSummary } from "@/types/dashboard";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -65,13 +65,17 @@ export default async function DashboardPage({
   const { range } = await searchParams;
   const days = RANGES.some((r) => String(r.days) === range) ? Number(range) : 30;
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("get_dashboard_summary", {
-    p_business_id: ctx.business.id,
-    p_days: days,
-  });
+  let data: unknown = null;
+  try {
+    const { rows } = await withUser(ctx.user.id, (db) =>
+      db.query("select get_dashboard_summary($1, $2) as summary", [ctx.business!.id, days]),
+    );
+    data = rows[0]?.summary ?? null;
+  } catch (error) {
+    console.error("dashboard summary failed", error);
+  }
 
-  if (error || !data) {
+  if (!data) {
     return (
       <div className="card mx-auto max-w-lg p-8 text-center">
         <AlertTriangle className="mx-auto h-8 w-8 text-amber-500" />

@@ -1,5 +1,5 @@
 -- =============================================================================
--- SellPilot AI - Migration 1: core schema
+-- SellPilot AI - Migration 1: core schema (plain PostgreSQL)
 -- Multi-tenant design: every business-owned row carries business_id.
 -- Composite foreign keys (id, business_id) guarantee a row can never reference
 -- a record that belongs to a different business.
@@ -27,20 +27,46 @@ begin
 end;
 $$;
 
--- ---------- Users (profiles) -------------------------------------------------
-create table public.profiles (
-  id          uuid primary key references auth.users (id) on delete cascade,
-  full_name   text not null default '',
-  phone       text,
-  avatar_url  text,
-  created_at  timestamptz not null default now(),
-  updated_at  timestamptz not null default now()
+-- ---------- Users + auth tables ----------------------------------------------
+-- Plain PostgreSQL: we own authentication. password_hash is a scrypt hash.
+-- The app role can NOT read password_hash, sessions or password_resets directly;
+-- it only reaches them through the SECURITY DEFINER auth_* functions (migration 4).
+create table public.users (
+  id              uuid primary key default gen_random_uuid(),
+  email           text not null unique check (email = lower(email)),
+  password_hash   text not null,
+  full_name       text not null default '',
+  phone           text,
+  email_verified_at timestamptz,
+  failed_attempts integer not null default 0,
+  locked_until    timestamptz,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+
+create table public.sessions (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references public.users (id) on delete cascade,
+  token_hash  text not null unique,
+  user_agent  text,
+  expires_at  timestamptz not null,
+  created_at  timestamptz not null default now()
+);
+create index sessions_user_idx on public.sessions (user_id);
+
+create table public.password_resets (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references public.users (id) on delete cascade,
+  token_hash  text not null unique,
+  expires_at  timestamptz not null,
+  used_at     timestamptz,
+  created_at  timestamptz not null default now()
 );
 
 -- ---------- Businesses -------------------------------------------------------
 create table public.businesses (
   id          uuid primary key default gen_random_uuid(),
-  owner_id    uuid not null references public.profiles (id),
+  owner_id    uuid not null references public.users (id),
   name        text not null check (char_length(name) between 2 and 120),
   phone       text,
   email       text,
@@ -55,7 +81,7 @@ create table public.businesses (
 create table public.employees (
   id          uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses (id) on delete cascade,
-  user_id     uuid not null references public.profiles (id) on delete cascade,
+  user_id     uuid not null references public.users (id) on delete cascade,
   role        public.business_role not null default 'cashier',
   status      public.employee_status not null default 'active',
   created_at  timestamptz not null default now(),
@@ -130,7 +156,7 @@ create table public.sales (
   amount_paid    numeric(14,2) not null default 0 check (amount_paid >= 0),
   payment_method public.payment_method not null default 'cash',
   notes          text,
-  sold_by        uuid references public.profiles (id) on delete set null,
+  sold_by        uuid references public.users (id) on delete set null,
   sold_at        timestamptz not null default now(),
   created_at     timestamptz not null default now(),
   unique (id, business_id),
@@ -169,7 +195,7 @@ create table public.expenses (
   amount         numeric(14,2) not null check (amount > 0),
   expense_date   date not null default current_date,
   payment_method public.payment_method not null default 'cash',
-  recorded_by    uuid references public.profiles (id) on delete set null,
+  recorded_by    uuid references public.users (id) on delete set null,
   created_at     timestamptz not null default now()
 );
 create index expenses_business_date_idx on public.expenses (business_id, expense_date desc);
@@ -189,7 +215,7 @@ create table public.invoices (
   total_amount   numeric(14,2) not null default 0 check (total_amount >= 0),
   amount_paid    numeric(14,2) not null default 0 check (amount_paid >= 0),
   notes          text,
-  created_by     uuid references public.profiles (id) on delete set null,
+  created_by     uuid references public.users (id) on delete set null,
   created_at     timestamptz not null default now(),
   updated_at     timestamptz not null default now(),
   unique (id, business_id),
@@ -241,7 +267,7 @@ create table public.payments (
   subscription_id uuid references public.subscriptions (id) on delete set null,
   gateway_payload jsonb,
   paid_at         timestamptz,
-  created_by      uuid references public.profiles (id) on delete set null,
+  created_by      uuid references public.users (id) on delete set null,
   created_at      timestamptz not null default now(),
   foreign key (sale_id, business_id) references public.sales (id, business_id),
   foreign key (invoice_id, business_id) references public.invoices (id, business_id),
@@ -253,7 +279,7 @@ create index payments_business_idx on public.payments (business_id, created_at d
 create table public.ai_conversations (
   id          uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses (id) on delete cascade,
-  user_id     uuid not null references public.profiles (id) on delete cascade,
+  user_id     uuid not null references public.users (id) on delete cascade,
   title       text not null default 'New conversation',
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now()
@@ -271,28 +297,13 @@ create table public.ai_messages (
 create index ai_messages_conv_idx on public.ai_messages (conversation_id, created_at);
 
 -- ---------- updated_at triggers ---------------------------------------------
-create trigger trg_profiles_updated      before update on public.profiles      for each row execute function public.set_updated_at();
+create trigger trg_users_updated         before update on public.users         for each row execute function public.set_updated_at();
 create trigger trg_businesses_updated    before update on public.businesses    for each row execute function public.set_updated_at();
 create trigger trg_products_updated      before update on public.products      for each row execute function public.set_updated_at();
 create trigger trg_customers_updated     before update on public.customers     for each row execute function public.set_updated_at();
 create trigger trg_invoices_updated      before update on public.invoices      for each row execute function public.set_updated_at();
 create trigger trg_subscriptions_updated before update on public.subscriptions for each row execute function public.set_updated_at();
 create trigger trg_ai_conv_updated       before update on public.ai_conversations for each row execute function public.set_updated_at();
-
--- ---------- Auto-create a profile when a user signs up ----------------------
-create or replace function public.handle_new_user()
-returns trigger language plpgsql security definer set search_path = public as $$
-begin
-  insert into public.profiles (id, full_name)
-  values (new.id, coalesce(new.raw_user_meta_data ->> 'full_name', ''))
-  on conflict (id) do nothing;
-  return new;
-end;
-$$;
-
-create trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute function public.handle_new_user();
 
 -- ---------- Stock decrement when a sale item is recorded ---------------------
 -- products.stock_quantity has CHECK (>= 0): overselling fails the whole sale.

@@ -1,16 +1,23 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getPool, pgErrorCode, withUser } from "@/lib/db";
 import { generateToken, hashPassword, hashToken, verifyDummy, verifyPassword } from "@/lib/auth/password";
 import { createSession, destroySession, getSessionUser } from "@/lib/auth/session";
 import { sendPasswordResetEmail } from "@/lib/email";
 
+/**
+ * Server actions return this small result instead of redirecting or revalidating.
+ * Those make the action response carry a re-rendered page tree, and in testing the browser
+ * intermittently hung (~3% of clicks) when applying such a response. The client hook
+ * `useActionResult` performs the navigation / refresh itself with an ordinary page fetch.
+ */
 export type FormState = {
   error?: string;
   success?: string;
   fieldErrors?: Record<string, string[] | undefined>;
+  redirectTo?: string;
+  refresh?: boolean;
 };
 
 const siteUrl = () => (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -60,7 +67,7 @@ export async function signUp(_prev: FormState, formData: FormData): Promise<Form
   }
 
   await createSession(userId);
-  redirect("/onboarding");
+  return { redirectTo: "/onboarding" };
 }
 
 export async function signIn(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -90,7 +97,7 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
   if (!ok) return { error: "Incorrect email or password." };
 
   await createSession(account.id);
-  redirect(safeNext(formData.get("next")));
+  return { redirectTo: safeNext(formData.get("next")) };
 }
 
 export async function forgotPassword(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -140,12 +147,12 @@ export async function resetPassword(_prev: FormState, formData: FormData): Promi
   if (!userId) return { error: "This reset link has expired or was already used. Request a new one." };
 
   await createSession(userId);
-  redirect("/dashboard");
+  return { redirectTo: "/dashboard" };
 }
 
 export async function createBusiness(_prev: FormState, formData: FormData): Promise<FormState> {
   const user = await getSessionUser();
-  if (!user) redirect("/login");
+  if (!user) return { redirectTo: "/login" };
 
   const parsed = z
     .object({
@@ -175,10 +182,10 @@ export async function createBusiness(_prev: FormState, formData: FormData): Prom
     return { error: "We couldn't create your business. Please try again." };
   }
 
-  redirect("/dashboard");
+  return { redirectTo: "/dashboard" };
 }
 
-export async function signOut() {
+export async function signOut(_prev: FormState, _formData: FormData): Promise<FormState> {
   await destroySession();
-  redirect("/login");
+  return { redirectTo: "/login" };
 }

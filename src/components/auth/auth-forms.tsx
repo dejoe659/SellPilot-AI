@@ -1,16 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
-import { createBusiness, forgotPassword, resetPassword, signIn, signUp, type FormState } from "@/lib/actions/auth";
+import { createBusiness, forgotPassword, resetPassword, signIn, signUp } from "@/lib/actions/auth";
 import { Banner, Field, SubmitButton } from "@/components/ui/form";
-
-const initial: FormState = {};
+import { useServerForm } from "@/components/ui/use-server-form";
 
 export function LoginForm({ next }: { next?: string }) {
-  const [state, action] = useActionState(signIn, initial);
+  const { state, onSubmit, busy } = useServerForm(signIn);
   return (
-    <form action={action} className="space-y-4" noValidate>
+    <form onSubmit={onSubmit} className="space-y-4" noValidate>
       <Banner state={state} />
       <input type="hidden" name="next" value={next ?? "/dashboard"} />
       <Field label="Email" name="email" type="email" placeholder="you@business.com" autoComplete="email" state={state} />
@@ -22,15 +20,15 @@ export function LoginForm({ next }: { next?: string }) {
           </Link>
         </div>
       </div>
-      <SubmitButton>Sign in</SubmitButton>
+      <SubmitButton disabled={busy}>Sign in</SubmitButton>
     </form>
   );
 }
 
 export function RegisterForm() {
-  const [state, action] = useActionState(signUp, initial);
+  const { state, onSubmit, busy } = useServerForm(signUp);
   return (
-    <form action={action} className="space-y-4" noValidate>
+    <form onSubmit={onSubmit} className="space-y-4" noValidate>
       <Banner state={state} />
       <Field label="Full name" name="fullName" placeholder="Adaeze Okafor" autoComplete="name" state={state} />
       <Field label="Email" name="email" type="email" placeholder="you@business.com" autoComplete="email" state={state} />
@@ -44,26 +42,26 @@ export function RegisterForm() {
         state={state}
       />
       <Field label="Confirm password" name="confirmPassword" type="password" placeholder="Repeat your password" autoComplete="new-password" state={state} />
-      <SubmitButton>Create account</SubmitButton>
+      <SubmitButton disabled={busy}>Create account</SubmitButton>
     </form>
   );
 }
 
 export function ForgotPasswordForm() {
-  const [state, action] = useActionState(forgotPassword, initial);
+  const { state, onSubmit, busy } = useServerForm(forgotPassword);
   return (
-    <form action={action} className="space-y-4" noValidate>
+    <form onSubmit={onSubmit} className="space-y-4" noValidate>
       <Banner state={state} />
       <Field label="Email" name="email" type="email" placeholder="you@business.com" autoComplete="email" state={state} />
-      <SubmitButton>Send reset link</SubmitButton>
+      <SubmitButton disabled={busy}>Send reset link</SubmitButton>
     </form>
   );
 }
 
 export function ResetPasswordForm({ token }: { token: string }) {
-  const [state, action] = useActionState(resetPassword, initial);
+  const { state, onSubmit, busy } = useServerForm(resetPassword);
   return (
-    <form action={action} className="space-y-4" noValidate>
+    <form onSubmit={onSubmit} className="space-y-4" noValidate>
       <Banner state={state} />
       {state.error && (
         <p className="text-sm">
@@ -75,20 +73,20 @@ export function ResetPasswordForm({ token }: { token: string }) {
       <input type="hidden" name="token" value={token} />
       <Field label="New password" name="password" type="password" placeholder="Create a new password" autoComplete="new-password" hint="At least 8 characters, with letters and numbers." state={state} />
       <Field label="Confirm new password" name="confirmPassword" type="password" placeholder="Repeat your password" autoComplete="new-password" state={state} />
-      <SubmitButton>Update password</SubmitButton>
+      <SubmitButton disabled={busy}>Update password</SubmitButton>
     </form>
   );
 }
 
 export function OnboardingForm() {
-  const [state, action] = useActionState(createBusiness, initial);
+  const { state, onSubmit, busy } = useServerForm(createBusiness);
   return (
-    <form action={action} className="space-y-4" noValidate>
+    <form onSubmit={onSubmit} className="space-y-4" noValidate>
       <Banner state={state} />
       <Field label="Business name" name="name" placeholder="e.g. Ada's Fashion Hub" state={state} />
       <Field label="Business phone" name="phone" type="tel" placeholder="08012345678" autoComplete="tel" state={state} required={false} />
       <Field label="Address" name="address" placeholder="Shop address or city" state={state} required={false} />
-      <SubmitButton>Create business &amp; continue</SubmitButton>
+      <SubmitButton disabled={busy}>Create business &amp; continue</SubmitButton>
     </form>
   );
 }

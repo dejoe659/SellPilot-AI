@@ -1,6 +1,5 @@
 "use client";
 
-import { useFormStatus } from "react-dom";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 
@@ -10,11 +9,10 @@ export type FormStateLike = {
   fieldErrors?: Record<string, string[] | undefined>;
 };
 
-export function SubmitButton({ children, className }: { children: React.ReactNode; className?: string }) {
-  const { pending } = useFormStatus();
+export function SubmitButton({ children, className, disabled = false }: { children: React.ReactNode; className?: string; disabled?: boolean }) {
   return (
-    <button type="submit" disabled={pending} className={cn("btn-primary", className ?? "w-full py-3")}>
-      {pending && <Loader2 className="h-4 w-4 animate-spin" />}
+    <button type="submit" disabled={disabled} className={cn("btn-primary", className ?? "w-full py-3")}>
+      {disabled && <Loader2 className="h-4 w-4 animate-spin" />}
       {children}
     </button>
   );

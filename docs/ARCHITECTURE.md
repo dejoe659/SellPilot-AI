@@ -63,7 +63,7 @@ plus `business_counters` (sequential receipt/invoice numbers via `next_number()`
 - **Stock** is decremented by a trigger on `sale_items`; `products.stock_quantity >= 0` is a `CHECK`.
 - **Subscriptions / subscription payments** are not writable by the app role directly (Phase 5 adds trusted functions).
 
-## Sales, payments and debts (Phase 2, in progress)
+## Sales, payments and debts (Phase 2)
 
 - `create_sale()` is one atomic transaction. The client sends only **product ids and quantities**; prices, costs, totals,
   receipt number and stock changes are all computed from database records on the server. Stock rows are locked
@@ -73,6 +73,17 @@ plus `business_counters` (sequential receipt/invoice numbers via `next_number()`
   debt figures.
 - A customer's outstanding balance is always `sum(total_amount - amount_paid)` over their non-cancelled sales.
 - Walk-in (no customer) sales must be paid in full - debts need a customer to be owed by.
+
+## Server action pattern
+
+Forms submit through `useServerForm` (`onSubmit` -> server action). Actions validate with Zod and return a small
+`FormState` (`error`, `fieldErrors`, `success`, `redirectTo`, `refresh`); they do **not** call `redirect()` or
+`revalidatePath()`. The client hook then navigates or refreshes with an ordinary page fetch. In browser testing, actions
+whose response carried a re-rendered page tree intermittently failed to update the UI, and this pattern removed that.
+It also keeps what the user typed when the server reports a validation error, and disables the button while a request or
+navigation is in flight so a double click cannot record a sale twice.
+
+The low-stock bell in the header fetches `/api/low-stock` itself (the header is not re-rendered on page changes).
 
 ## Dashboard figures
 

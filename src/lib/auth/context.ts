@@ -49,3 +49,10 @@ export async function requireBusiness() {
   if (!ctx.business || !ctx.role) redirect("/onboarding");
   return { ...ctx, business: ctx.business, role: ctx.role };
 }
+
+/** For server actions: the signed-in, onboarded user - or null (the action then returns a redirect to /login). */
+export async function getActionContext() {
+  const ctx = await getSessionContext();
+  if (!ctx?.business || !ctx.role) return null;
+  return { ...ctx, business: ctx.business, role: ctx.role };
+}

@@ -12,8 +12,8 @@ Developed by **Lumivex Digital Solutions Ltd**.
 | Phase | Scope | Status |
 |-------|-------|--------|
 | 1 | Architecture, database schema + RLS, authentication, dashboard | Done |
-| 2 | Sales + receipts, inventory, customers | Next |
-| 3 | Expenses, invoices (PDF) | Planned |
+| 2 | Sales + receipts, inventory, customers | Done |
+| 3 | Expenses, invoices (PDF) | Next |
 | 4 | AI business assistant | Planned |
 | 5 | Paystack subscriptions + expiry management | Planned |
 

@@ -21,6 +21,8 @@ import {
 import { Logo } from "@/components/logo";
 import { cn } from "@/lib/cn";
 import { signOut } from "@/lib/actions/auth";
+import { ActionForm } from "@/components/ui/action-form";
+import { LowStockBell } from "@/components/dashboard/low-stock-bell";
 
 const ICONS: Record<string, LucideIcon> = {
   dashboard: LayoutDashboard,
@@ -101,20 +103,21 @@ export function DashboardShell({
             <span className="block text-xs capitalize text-navy-300">{role}</span>
           </span>
         </div>
-        <form action={signOut}>
-          <button type="submit" className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-navy-200 transition hover:bg-white/8 hover:text-white">
-            <LogOut className="h-[18px] w-[18px]" />
-            Sign out
-          </button>
-        </form>
+        <ActionForm
+          action={signOut}
+          buttonClassName="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-navy-200 transition hover:bg-white/8 hover:text-white disabled:opacity-60"
+        >
+          <LogOut className="h-[18px] w-[18px]" />
+          Sign out
+        </ActionForm>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen lg:grid lg:grid-cols-[17rem_1fr]">
+    <div className="min-h-screen lg:grid lg:grid-cols-[17rem_1fr] print:block">
       {/* Desktop sidebar */}
-      <aside className="sticky top-0 hidden h-screen lg:block">{sidebar}</aside>
+      <aside className="sticky top-0 hidden h-screen lg:block print:hidden">{sidebar}</aside>
 
       {/* Mobile drawer */}
       {open && (
@@ -125,16 +128,17 @@ export function DashboardShell({
       )}
 
       <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-navy-100/70 bg-white/80 px-4 py-3 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-navy-100/70 bg-white/80 px-4 py-3 backdrop-blur sm:px-6 print:hidden">
           <button className="rounded-lg p-2 text-navy-700 hover:bg-navy-50 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu">
             <Menu className="h-5 w-5" />
           </button>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="text-xs text-navy-400">Workspace</p>
             <p className="truncate text-sm font-semibold text-navy-950">{businessName}</p>
           </div>
+          <LowStockBell />
         </header>
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 print:p-0">{children}</main>
       </div>
     </div>
   );

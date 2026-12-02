@@ -58,6 +58,9 @@ export function Field({
   defaultValue,
   step,
   min,
+  max,
+  list,
+  maxLength,
   inputMode,
 }: Common & {
   type?: string;
@@ -66,6 +69,9 @@ export function Field({
   defaultValue?: string | number | null;
   step?: string;
   min?: string;
+  max?: string;
+  list?: string;
+  maxLength?: number;
   inputMode?: "numeric" | "decimal" | "tel" | "email" | "text";
 }) {
   const errors = state.fieldErrors?.[name];
@@ -81,6 +87,9 @@ export function Field({
         defaultValue={defaultValue ?? undefined}
         step={step}
         min={min}
+        max={max}
+        list={list}
+        maxLength={maxLength}
         inputMode={inputMode}
         aria-invalid={!!errors}
         aria-describedby={errors ? `${name}-error` : undefined}

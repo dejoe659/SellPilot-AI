@@ -66,11 +66,16 @@ export default async function DashboardPage({
   const days = RANGES.some((r) => String(r.days) === range) ? Number(range) : 30;
 
   let data: unknown = null;
+  let invoiceOutstanding = 0;
   try {
-    const { rows } = await withUser(ctx.user.id, (db) =>
-      db.query("select get_dashboard_summary($1, $2) as summary", [ctx.business!.id, days]),
+    const [summary, inv] = await withUser(ctx.user.id, (db) =>
+      Promise.all([
+        db.query("select get_dashboard_summary($1, $2) as summary", [ctx.business!.id, days]),
+        db.query("select get_invoice_summary($1) as s", [ctx.business!.id]),
+      ]),
     );
-    data = rows[0]?.summary ?? null;
+    data = summary.rows[0]?.summary ?? null;
+    invoiceOutstanding = Number(inv.rows[0]?.s?.outstanding ?? 0);
   } catch (error) {
     console.error("dashboard summary failed", error);
   }
@@ -127,7 +132,14 @@ export default async function DashboardPage({
           tone={profitPositive ? "green" : "red"}
           delay={120}
         />
-        <StatCard title="Outstanding debts" value={formatNaira(s.outstanding_debts)} caption="Unpaid balances, all time" icon={HandCoins} tone={s.outstanding_debts > 0 ? "red" : "green"} delay={180} />
+        <StatCard
+          title="Outstanding debts"
+          value={formatNaira(s.outstanding_debts + invoiceOutstanding)}
+          caption={invoiceOutstanding > 0 ? `${formatNaira(s.outstanding_debts)} from sales · ${formatNaira(invoiceOutstanding)} invoices` : "Unpaid balances, all time"}
+          icon={HandCoins}
+          tone={s.outstanding_debts + invoiceOutstanding > 0 ? "red" : "green"}
+          delay={180}
+        />
       </section>
 
       <section className="grid gap-4 lg:grid-cols-3">

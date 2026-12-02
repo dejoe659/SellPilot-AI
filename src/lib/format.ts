@@ -13,3 +13,8 @@ export const formatNumber = (value: number) => new Intl.NumberFormat("en-NG").fo
 export function formatShortDate(iso: string) {
   return new Date(`${iso}T00:00:00`).toLocaleDateString("en-NG", { day: "numeric", month: "short" });
 }
+
+const nairaExact = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Invoices show kobo (VAT often produces decimals): "₦134,375.00". */
+export const formatNairaExact = (value: number) => nairaExact.format(value || 0);

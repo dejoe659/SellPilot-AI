@@ -94,9 +94,24 @@ All figures come from `get_dashboard_summary()` (`SECURITY INVOKER`, so it runs 
 - Outstanding debts = sum of `total_amount - amount_paid` over non-cancelled sales
 - Days are bucketed in `Africa/Lagos` time.
 
+## Expenses and invoices (Phase 3)
+
+- **Expenses** are manager-and-above only (RLS also hides them from cashiers). Reports use Africa/Lagos calendar-day ranges
+  (`src/lib/dates.ts`, presets plus a custom range of up to 5 years); future-dated expenses are rejected. The CSV export
+  (`/api/expenses/export`) is re-authorised on the server and neutralises spreadsheet formula injection.
+- **Invoices** are created by `create_invoice()` (SECURITY DEFINER): the browser sends only descriptions, quantities and unit
+  prices; subtotal, VAT (0 or 7.5%), total, the sequential `INV-` number and status are computed in the database.
+  `record_invoice_payment()` row-locks the invoice and blocks over-payment; `cancel_invoice()` is refused once money has been
+  received. "Overdue" is derived at read time (`invoice_status_now`, Lagos date) rather than stored, so it can never go stale.
+- **PDF** (`/api/invoices/[id]/pdf`, Node runtime) is rendered server-side with `pdfkit` and the bundled Inter font (SIL OFL,
+  in `assets/fonts/`) so the Naira sign prints correctly. `next.config.mjs` keeps `pdfkit` external and traces the fonts into
+  the deployment. The route checks the session and RLS before rendering.
+- **Dashboard** "Outstanding debts" = customer sale balances + unpaid invoices (`get_invoice_summary`, which excludes invoices
+  that came from a sale so nothing is counted twice).
+
 ## Roadmap
 
-- **Phase 3:** expenses + reports, invoices + PDF download.
+
 - **Phase 4:** AI assistant - server route builds context only from the caller's own business via RLS-bound queries.
 - **Phase 5:** Paystack (Starter N5,000, Professional N10,000, Business Plus N20,000 per month): initialize on the server,
   verify the transaction server-side with the secret key, verify webhook signatures, update `subscriptions`, gate features by

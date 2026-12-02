@@ -13,8 +13,8 @@ Developed by **Lumivex Digital Solutions Ltd**.
 |-------|-------|--------|
 | 1 | Architecture, database schema + RLS, authentication, dashboard | Done |
 | 2 | Sales + receipts, inventory, customers | Done |
-| 3 | Expenses, invoices (PDF) | Next |
-| 4 | AI business assistant | Planned |
+| 3 | Expenses + reports (CSV export), invoices with PDF download | Done |
+| 4 | AI business assistant | Next |
 | 5 | Paystack subscriptions + expiry management | Planned |
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design and security model.

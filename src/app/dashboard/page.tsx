@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AlertTriangle, Boxes, PackageX, TrendingDown, TrendingUp, Wallet, HandCoins, ShoppingBag } from "lucide-react";
 import { SalesChart } from "@/components/dashboard/sales-chart";
-import { getSessionContext, hasRole } from "@/lib/auth/context";
+import { SUBSCRIPTION_PATH, getSessionContext, hasRole } from "@/lib/auth/context";
 import { cn } from "@/lib/cn";
 import { formatNaira, formatNumber } from "@/lib/format";
 import { withUser } from "@/lib/db";
@@ -59,6 +59,7 @@ export default async function DashboardPage({
 }) {
   const ctx = await getSessionContext();
   if (!ctx?.business || !ctx.role) redirect("/onboarding");
+  if (!ctx.subscription.active) redirect(SUBSCRIPTION_PATH);
   // Financial overview is limited to manager and above (RLS also hides expenses from cashiers).
   if (!hasRole(ctx.role, ["owner", "admin", "manager"])) redirect("/dashboard/sales");
 

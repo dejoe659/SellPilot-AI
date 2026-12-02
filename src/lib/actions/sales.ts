@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { getActionContext } from "@/lib/auth/context";
+import { getActionContext, denied } from "@/lib/auth/context";
 import { userFacingDbMessage, withUser } from "@/lib/db";
 import { optionalText, optionalUuid, uuid } from "@/lib/validation";
 import type { FormState } from "@/lib/actions/auth";
@@ -42,7 +42,7 @@ const saleSchema = z.object({
  */
 export async function createSale(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await getActionContext();
-  if (!ctx) return { redirectTo: "/login" };
+  if (!ctx) return denied();
   const parsed = saleSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) {
     const flat = parsed.error.flatten().fieldErrors;
@@ -74,7 +74,7 @@ export async function createSale(_prev: FormState, formData: FormData): Promise<
 
 export async function cancelSale(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await getActionContext();
-  if (!ctx) return { redirectTo: "/login" };
+  if (!ctx) return denied();
   const id = uuid.safeParse(formData.get("id"));
   if (!id.success) return { error: "Sale not found." };
 

@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const ctx = await getSessionContext();
   if (!ctx?.business || !ctx.role) return new NextResponse("Please sign in.", { status: 401 });
+  if (!ctx.subscription.active) return new NextResponse("Your subscription has ended. Renew to download invoices.", { status: 402 });
   if (!MANAGER_UP.includes(ctx.role)) return new NextResponse("Not allowed.", { status: 403 });
 
   const { id } = await params;

@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { MANAGER_UP, getActionContext } from "@/lib/auth/context";
+import { MANAGER_UP, getActionContext, denied } from "@/lib/auth/context";
 import { userFacingDbMessage, withUser } from "@/lib/db";
 import { isValidDate, lagosToday } from "@/lib/dates";
 import { money, optionalText, optionalUuid, uuid } from "@/lib/validation";
@@ -26,7 +26,7 @@ const expenseSchema = z.object({
 
 export async function saveExpense(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await getActionContext();
-  if (!ctx) return { redirectTo: "/login" };
+  if (!ctx) return denied();
   if (!MANAGER_UP.includes(ctx.role)) return { error: "Only managers and above can record expenses." };
 
   const parsed = expenseSchema.safeParse(Object.fromEntries(formData));
@@ -60,7 +60,7 @@ export async function saveExpense(_prev: FormState, formData: FormData): Promise
 
 export async function deleteExpense(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await getActionContext();
-  if (!ctx) return { redirectTo: "/login" };
+  if (!ctx) return denied();
   if (!MANAGER_UP.includes(ctx.role)) return { error: "Only managers and above can delete expenses." };
 
   const id = uuid.safeParse(formData.get("id"));

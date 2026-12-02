@@ -51,6 +51,27 @@ export async function withUser<T>(userId: string, fn: (db: PoolClient) => Promis
   }
 }
 
+/**
+ * For trusted server-to-server callers that have no signed-in user (the Paystack webhook).
+ * No `app.user_id` is set, so RLS exposes nothing: it may only call SECURITY DEFINER functions that
+ * validate their own input (complete_subscription_payment / fail_subscription_payment).
+ */
+export async function withSystem<T>(fn: (db: PoolClient) => Promise<T>): Promise<T> {
+  const client = await getPool().connect();
+  try {
+    await assertRlsEnforced(client);
+    await client.query("begin");
+    const result = await fn(client);
+    await client.query("commit");
+    return result;
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 /** Postgres error code helper (e.g. "23505" unique_violation). */
 export const pgErrorCode = (error: unknown): string | undefined =>
   typeof error === "object" && error !== null && "code" in error ? String((error as { code: unknown }).code) : undefined;

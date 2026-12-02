@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { DashboardShell } from "@/components/dashboard/shell";
 import { getSessionContext, hasRole } from "@/lib/auth/context";
+import { SubscriptionBanner } from "@/components/subscription/banner";
 import { MODULES } from "@/lib/modules";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -17,6 +18,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   return (
     <DashboardShell nav={nav} businessName={ctx.business.name} userName={ctx.profile.fullName} role={role}>
+      <SubscriptionBanner sub={ctx.subscription} canPay={role === "owner"} />
       {children}
     </DashboardShell>
   );

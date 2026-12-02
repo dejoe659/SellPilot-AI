@@ -15,9 +15,11 @@ Developed by **Lumivex Digital Solutions Ltd**.
 | 2 | Sales + receipts, inventory, customers | Done |
 | 3 | Expenses + reports (CSV export), invoices with PDF download | Done |
 | 4 | AI business assistant | Done |
-| 5 | Paystack subscriptions + expiry management | Next |
+| 5 | Paystack subscriptions + expiry management | Done |
 
 The AI assistant needs `ANTHROPIC_API_KEY` in the server environment (optional `ANTHROPIC_MODEL`, default `claude-sonnet-5-5`). Without it the page loads and explains that the assistant isn't configured.
+
+**Paystack:** set `PAYSTACK_SECRET_KEY` and `NEXT_PUBLIC_SITE_URL` in your hosting environment (never commit them), then in the Paystack dashboard set the webhook URL to `<your site>/api/paystack/webhook`. Use a `sk_test_...` key until you are ready to take real payments.
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design and security model.
 

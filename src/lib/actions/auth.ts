@@ -20,7 +20,7 @@ export type FormState = {
   refresh?: boolean;
 };
 
-const siteUrl = () => (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
+import { siteUrl } from "@/lib/site";
 
 const email = z.string().trim().toLowerCase().email("Enter a valid email address").max(254);
 const password = z

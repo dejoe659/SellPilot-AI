@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { getActionContext } from "@/lib/auth/context";
+import { getActionContext, denied } from "@/lib/auth/context";
 import { userFacingDbMessage, withUser } from "@/lib/db";
 import { formatNaira } from "@/lib/format";
 import { money, nigerianPhone, optionalText, optionalUuid, uuid } from "@/lib/validation";
@@ -24,7 +24,7 @@ const customerSchema = z.object({
 
 export async function saveCustomer(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await getActionContext();
-  if (!ctx) return { redirectTo: "/login" };
+  if (!ctx) return denied();
 
   const parsed = customerSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { fieldErrors: parsed.error.flatten().fieldErrors };
@@ -57,7 +57,7 @@ export async function saveCustomer(_prev: FormState, formData: FormData): Promis
 
 export async function recordPayment(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await getActionContext();
-  if (!ctx) return { redirectTo: "/login" };
+  if (!ctx) return denied();
 
   const parsed = z
     .object({

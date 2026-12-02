@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { MANAGER_UP, getActionContext } from "@/lib/auth/context";
+import { MANAGER_UP, getActionContext, denied } from "@/lib/auth/context";
 import { pgErrorCode, userFacingDbMessage, withUser } from "@/lib/db";
 import { money, optionalText, optionalUuid, uuid, wholeNumber } from "@/lib/validation";
 import type { FormState } from "@/lib/actions/auth";
@@ -21,7 +21,7 @@ const productSchema = z.object({
 
 export async function saveProduct(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await getActionContext();
-  if (!ctx) return { redirectTo: "/login" };
+  if (!ctx) return denied();
   if (!MANAGER_UP.includes(ctx.role)) return { error: "Only managers and above can change products." };
 
   const parsed = productSchema.safeParse(Object.fromEntries(formData));
@@ -60,7 +60,7 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
 /** Products are archived, not deleted, so past sales keep their history. */
 export async function archiveProduct(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await getActionContext();
-  if (!ctx) return { redirectTo: "/login" };
+  if (!ctx) return denied();
   if (!MANAGER_UP.includes(ctx.role)) return { error: "Only managers and above can archive products." };
   const id = uuid.safeParse(formData.get("id"));
   if (!id.success) return { error: "Product not found." };
@@ -78,7 +78,7 @@ export async function archiveProduct(_prev: FormState, formData: FormData): Prom
 
 export async function addCategory(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await getActionContext();
-  if (!ctx) return { redirectTo: "/login" };
+  if (!ctx) return denied();
   if (!MANAGER_UP.includes(ctx.role)) return { error: "Only managers and above can add categories." };
 
   const parsed = z.object({ name: z.string().trim().min(1, "Enter a category name").max(80) }).safeParse(Object.fromEntries(formData));
@@ -98,7 +98,7 @@ export async function addCategory(_prev: FormState, formData: FormData): Promise
 
 export async function deleteCategory(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await getActionContext();
-  if (!ctx) return { redirectTo: "/login" };
+  if (!ctx) return denied();
   if (!MANAGER_UP.includes(ctx.role)) return { error: "Only managers and above can delete categories." };
   const id = uuid.safeParse(formData.get("id"));
   if (!id.success) return { error: "Category not found." };

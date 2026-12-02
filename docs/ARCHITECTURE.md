@@ -121,10 +121,30 @@ All figures come from `get_dashboard_summary()` (`SECURITY INVOKER`, so it runs 
 - Record text (product/customer names, notes) is treated as data; the system prompt tells the model not to follow instructions
   inside it. The assistant cannot change data, and replies are rendered as plain text (no HTML).
 
+## Subscriptions (Phase 5)
+
+- Plans and prices (Starter N5,000, Professional N10,000, Business Plus N20,000 per 30 days) live in `src/lib/plans.ts`; the
+  browser only ever sends a plan id. New businesses start on a 14-day trial.
+- **Checkout** (`POST /api/subscription/checkout`, owner only, same-origin only): `start_subscription_payment()` writes a
+  PENDING payment with a random reference, then the server calls Paystack `transaction/initialize` and returns the hosted URL.
+- **Confirmation, two independent paths, same idempotent function:**
+  1. `GET /api/subscription/callback` verifies the transaction with Paystack's verify API (secret key, server-side).
+  2. `POST /api/paystack/webhook` accepts only a valid `x-paystack-signature` (HMAC-SHA512 of the raw body, timing-safe).
+  Both call `complete_subscription_payment()`, which locks the payment, checks the **amount and NGN currency against what we
+  stored**, applies it once, and returns "already applied" on replays. A mismatch marks the payment failed and changes nothing.
+- The app role has **read-only** access to `subscriptions` and cannot insert subscription payments; only these SECURITY
+  DEFINER functions write them. The webhook has no user, so it uses `withSystem()` (no `app.user_id`, RLS shows nothing).
+- **Expiry** is derived from `current_period_end` at read time (`ctx.subscription.active`), so nothing needs a cron job to
+  lock an expired account. `requireBusiness()` redirects pages to `/dashboard/subscription`, `getActionContext()` refuses
+  server actions (`denied()`), and API routes return 402. Each payment adds 30 days from the later of now and the current end,
+  so early renewals keep the remaining days. A banner warns from 5 days out.
+- Not stored: card data (Paystack hosted checkout) and the full Paystack payload (only id, channel, paid_at, currency).
+
 ## Roadmap
 
+All five planned phases are built. Known follow-ups:
 
-
-- **Phase 5:** Paystack (Starter N5,000, Professional N10,000, Business Plus N20,000 per month): initialize on the server,
-  verify the transaction server-side with the secret key, verify webhook signatures, update `subscriptions`, gate features by
-  status/expiry.
+- Plan tiers currently differ only in price; add per-plan limits (users, AI questions) in `src/lib/plans.ts` once decided.
+- Team management UI (invite employees, change roles) and email verification.
+- Per-IP rate limiting on auth endpoints; cost prices are hidden from cashiers in the UI but not at the database level.
+- Optional renewal-reminder emails (the in-app banner already warns 5 days before expiry).

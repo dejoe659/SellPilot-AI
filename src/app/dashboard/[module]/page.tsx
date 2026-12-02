@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { Hammer } from "lucide-react";
-import { getSessionContext } from "@/lib/auth/context";
+import { SUBSCRIPTION_PATH, getSessionContext } from "@/lib/auth/context";
 import { getModule } from "@/lib/modules";
 
 /** Placeholder for modules that ship in later phases. Role access is enforced here too. */
@@ -11,6 +11,7 @@ export default async function ModulePage({ params }: { params: Promise<{ module:
 
   const ctx = await getSessionContext();
   if (!ctx?.role) redirect("/login");
+  if (!ctx.subscription.active) redirect(SUBSCRIPTION_PATH);
   if (!mod.roles.includes(ctx.role)) redirect(ctx.role === "cashier" ? "/dashboard/sales" : "/dashboard");
 
   return (

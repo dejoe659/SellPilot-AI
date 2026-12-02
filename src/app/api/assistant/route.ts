@@ -20,6 +20,7 @@ const json = (data: unknown, status = 200) => NextResponse.json(data, { status, 
 export async function POST(request: NextRequest) {
   const ctx = await getSessionContext();
   if (!ctx?.business || !ctx.role) return json({ error: "Please sign in." }, 401);
+  if (!ctx.subscription.active) return json({ error: "Your subscription has ended. Renew to keep using the assistant." }, 402);
   if (!MANAGER_UP.includes(ctx.role)) return json({ error: "The assistant is available to owners, admins and managers." }, 403);
   if (!aiConfigured()) return json({ error: "The AI assistant isn't set up yet. Ask your administrator to add the ANTHROPIC_API_KEY." }, 503);
 

@@ -15,6 +15,7 @@ function cell(value: unknown) {
 export async function GET(request: NextRequest) {
   const ctx = await getSessionContext();
   if (!ctx?.business || !ctx.role) return new NextResponse("Please sign in.", { status: 401 });
+  if (!ctx.subscription.active) return new NextResponse("Your subscription has ended. Renew to export.", { status: 402 });
   if (!MANAGER_UP.includes(ctx.role)) return new NextResponse("Not allowed.", { status: 403 });
 
   const from = request.nextUrl.searchParams.get("from") ?? "";

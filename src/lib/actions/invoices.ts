@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { MANAGER_UP, getActionContext, hasRole } from "@/lib/auth/context";
+import { MANAGER_UP, getActionContext, denied, hasRole } from "@/lib/auth/context";
 import { isValidDate } from "@/lib/dates";
 import { userFacingDbMessage, withUser } from "@/lib/db";
 import { money, optionalText, uuid } from "@/lib/validation";
@@ -35,7 +35,7 @@ const invoiceSchema = z.object({
 /** The browser sends descriptions, quantities and unit prices only; totals and the number are set by the database. */
 export async function createInvoice(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await getActionContext();
-  if (!ctx) return { redirectTo: "/login" };
+  if (!ctx) return denied();
   if (!hasRole(ctx.role, MANAGER_UP)) return { error: "Only owners, admins and managers can create invoices." };
 
   const parsed = invoiceSchema.safeParse(Object.fromEntries(formData));
@@ -73,7 +73,7 @@ const paymentSchema = z.object({
 
 export async function recordInvoicePayment(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await getActionContext();
-  if (!ctx) return { redirectTo: "/login" };
+  if (!ctx) return denied();
   if (!hasRole(ctx.role, MANAGER_UP)) return { error: "Only owners, admins and managers can record invoice payments." };
 
   const parsed = paymentSchema.safeParse(Object.fromEntries(formData));
@@ -92,7 +92,7 @@ export async function recordInvoicePayment(_prev: FormState, formData: FormData)
 
 export async function cancelInvoice(_prev: FormState, formData: FormData): Promise<FormState> {
   const ctx = await getActionContext();
-  if (!ctx) return { redirectTo: "/login" };
+  if (!ctx) return denied();
   if (!hasRole(ctx.role, MANAGER_UP)) return { error: "Only owners, admins and managers can cancel invoices." };
   const id = uuid.safeParse(formData.get("id"));
   if (!id.success) return { error: "Invoice not found." };

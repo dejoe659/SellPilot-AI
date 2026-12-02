@@ -7,6 +7,13 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import pg from "pg";
 
+// `--if-configured` (used by the Vercel build): do nothing unless DATABASE_MIGRATION_URL is set, so a normal
+// build never touches the database and never falls back to the restricted app role.
+if (process.argv.includes("--if-configured") && !process.env.DATABASE_MIGRATION_URL) {
+  console.log("DATABASE_MIGRATION_URL not set - skipping migrations.");
+  process.exit(0);
+}
+
 const url = process.env.DATABASE_MIGRATION_URL || process.env.DATABASE_URL;
 if (!url) {
   console.error("Set DATABASE_MIGRATION_URL (owner role) before running migrations.");
@@ -44,6 +51,17 @@ try {
     }
   }
   console.log(applied ? `Applied ${applied} migration(s).` : "Database is up to date.");
+
+  // Optional: give the restricted app role its login password (the role itself is created by migration 5).
+  const appPassword = process.env.SELLPILOT_APP_PASSWORD;
+  if (appPassword) {
+    await client.query(`alter role sellpilot_app login password ${client.escapeLiteral(appPassword)}`);
+    console.log("sellpilot_app login password set.");
+  }
+  const check = await client.query(
+    "select (select count(*)::int from public.schema_migrations) as migrations, (select count(*)::int from information_schema.tables where table_schema='public') as tables, (select rolcanlogin from pg_roles where rolname='sellpilot_app') as app_login",
+  );
+  console.log("Database check:", JSON.stringify(check.rows[0]));
 } finally {
   await client.end();
 }

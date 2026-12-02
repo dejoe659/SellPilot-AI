@@ -109,10 +109,22 @@ All figures come from `get_dashboard_summary()` (`SECURITY INVOKER`, so it runs 
 - **Dashboard** "Outstanding debts" = customer sale balances + unpaid invoices (`get_invoice_summary`, which excludes invoices
   that came from a sale so nothing is counted twice).
 
+## AI assistant (Phase 4)
+
+- `POST /api/assistant` (Node runtime) is the only place the Anthropic key is used; it never reaches the browser.
+- The model answers by calling **read-only tools** (`src/lib/ai/tools.ts`): overview, top/slow products, low stock, expenses,
+  receivables, top customers. The business and user ids are bound from the session, never taken from the model, and every query
+  runs inside `withUser()` so RLS applies exactly as for the signed-in person. Tool inputs are clamped; results are size-capped.
+- Owners, admins and managers only (it can read profit and expenses). Conversations/messages are stored per user in
+  `ai_conversations`/`ai_messages` (RLS: a user sees only their own). Limits: 2,000 characters per question, 40 questions per
+  user per hour, last 20 messages as context, at most 5 tool rounds per answer.
+- Record text (product/customer names, notes) is treated as data; the system prompt tells the model not to follow instructions
+  inside it. The assistant cannot change data, and replies are rendered as plain text (no HTML).
+
 ## Roadmap
 
 
-- **Phase 4:** AI assistant - server route builds context only from the caller's own business via RLS-bound queries.
+
 - **Phase 5:** Paystack (Starter N5,000, Professional N10,000, Business Plus N20,000 per month): initialize on the server,
   verify the transaction server-side with the secret key, verify webhook signatures, update `subscriptions`, gate features by
   status/expiry.

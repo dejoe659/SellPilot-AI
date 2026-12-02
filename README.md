@@ -14,8 +14,10 @@ Developed by **Lumivex Digital Solutions Ltd**.
 | 1 | Architecture, database schema + RLS, authentication, dashboard | Done |
 | 2 | Sales + receipts, inventory, customers | Done |
 | 3 | Expenses + reports (CSV export), invoices with PDF download | Done |
-| 4 | AI business assistant | Next |
-| 5 | Paystack subscriptions + expiry management | Planned |
+| 4 | AI business assistant | Done |
+| 5 | Paystack subscriptions + expiry management | Next |
+
+The AI assistant needs `ANTHROPIC_API_KEY` in the server environment (optional `ANTHROPIC_MODEL`, default `claude-sonnet-5-5`). Without it the page loads and explains that the assistant isn't configured.
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design and security model.
 

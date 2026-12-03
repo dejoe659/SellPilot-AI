@@ -47,6 +47,13 @@ try {
     } catch (err) {
       await client.query("rollback");
       console.log("FAILED");
+      // Help diagnose a half-applied database: which database we are in and what is recorded as done.
+      try {
+        const d = await client.query(
+          "select current_database() as db, (select count(*)::int from information_schema.tables where table_schema='public') as tables, (select string_agg(name, ', ' order by name) from public.schema_migrations) as recorded",
+        );
+        console.log("Diagnostics:", JSON.stringify(d.rows[0]));
+      } catch {}
       throw err;
     }
   }

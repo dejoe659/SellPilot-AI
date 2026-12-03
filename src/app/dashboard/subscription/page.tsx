@@ -24,7 +24,7 @@ export default async function SubscriptionPage({ searchParams }: { searchParams:
   const { status } = await searchParams;
   const flash = status ? MESSAGES[status] : undefined;
   const sub = ctx.subscription;
-  const isOwner = ctx.role === "owner";
+  const isOwner = ctx.role === "owner" && !sub.suspended;
 
   const payments = await withUser(ctx.user.id, async (db) =>
     ctx.role === "cashier"
@@ -59,10 +59,16 @@ export default async function SubscriptionPage({ searchParams }: { searchParams:
             {sub.active && <> · {sub.daysLeft} day{sub.daysLeft === 1 ? "" : "s"} left</>}
           </p>
         </div>
-        <Badge tone={sub.active ? (sub.daysLeft <= 5 ? "amber" : "green") : "red"}>{sub.active ? (sub.status === "trialing" ? "Trial" : "Active") : "Expired"}</Badge>
+        <Badge tone={sub.active ? (sub.daysLeft <= 5 ? "amber" : "green") : "red"}>{sub.suspended ? "Suspended" : sub.active ? (sub.status === "trialing" ? "Trial" : "Active") : "Expired"}</Badge>
       </section>
 
-      {!sub.active && <p className="text-sm text-navy-600">Your data is safe. Choose a plan to pick up where you left off.</p>}
+      {sub.suspended ? (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+          This account has been suspended. Your data is safe. Please contact support to restore access.
+        </p>
+      ) : (
+        !sub.active && <p className="text-sm text-navy-600">Your data is safe. Choose a plan to pick up where you left off.</p>
+      )}
 
       <section className="grid gap-4 md:grid-cols-3">
         {PLANS.map((p) => {

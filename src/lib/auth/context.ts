@@ -11,6 +11,7 @@ export type SubscriptionAccess = {
   plan: string;
   status: string;
   periodEnd: Date | null;
+  suspended: boolean;
   /** Paid or trial period still running. Derived from the end date, so an expired plan can never look active. */
   active: boolean;
   daysLeft: number;
@@ -26,10 +27,11 @@ export const getSessionContext = cache(async () => {
   if (!user) return null;
 
   const { rows } = await withUser(user.id, (db) =>
-    db.query<{ role: BusinessRole; id: string; name: string; currency: string; plan: string | null; sub_status: string | null; period_end: Date | null; active: boolean | null; days_left: number | null }>(
+    db.query<{ role: BusinessRole; id: string; name: string; currency: string; plan: string | null; sub_status: string | null; period_end: Date | null; active: boolean | null; suspended: boolean | null; days_left: number | null }>(
       `select e.role, b.id, b.name, b.currency,
               s.plan::text as plan, s.status::text as sub_status, s.current_period_end as period_end,
-              (s.current_period_end > now() and s.status in ('trialing','active')) as active,
+              (s.current_period_end > now() and s.status in ('trialing','active') and not s.suspended) as active,
+              coalesce(s.suspended, false) as suspended,
               greatest(ceil(extract(epoch from (s.current_period_end - now())) / 86400.0), 0)::int as days_left
          from employees e join businesses b on b.id = e.business_id
          left join subscriptions s on s.business_id = b.id
@@ -44,6 +46,7 @@ export const getSessionContext = cache(async () => {
     plan: m?.plan ?? "trial",
     status: m?.sub_status ?? "expired",
     periodEnd: m?.period_end ?? null,
+    suspended: Boolean(m?.suspended),
     active: Boolean(m?.active),
     daysLeft: m?.days_left ?? 0,
   };
@@ -90,6 +93,8 @@ export async function getActionContext() {
 /** Where to send someone whose action was refused: sign in, or renew. */
 export async function denied(): Promise<{ redirectTo: string; error?: string }> {
   const ctx = await getSessionContext();
-  if (ctx?.business && !ctx.subscription.active) return { redirectTo: SUBSCRIPTION_PATH, error: "Your subscription has ended. Renew to keep using SellPilot AI." };
+  if (ctx?.business && !ctx.subscription.active) {
+    return { redirectTo: SUBSCRIPTION_PATH, error: ctx.subscription.suspended ? "This account is suspended. Please contact support." : "Your subscription has ended. Renew to keep using SellPilot AI." };
+  }
   return { redirectTo: "/login" };
 }

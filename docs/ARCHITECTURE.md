@@ -140,6 +140,17 @@ All figures come from `get_dashboard_summary()` (`SECURITY INVOKER`, so it runs 
   so early renewals keep the remaining days. A banner warns from 5 days out.
 - Not stored: card data (Paystack hosted checkout) and the full Paystack payload (only id, channel, paid_at, currency).
 
+## Platform admin portal
+
+- `/admin` (Overview, Businesses, Payments, Activity log) is for the platform owner only. It is not linked from the app; anyone
+  who is not an admin, signed in or not, gets a plain 404 (anonymous visitors are sent to sign in first).
+- Admins live in `platform_admins`, keyed by **user id**. They are added by the deploy script from `PLATFORM_ADMIN_EMAIL`
+  (set it, deploy once; the account must already be registered). The app role has no table access to `platform_admins` or `admin_audit`.
+- Every admin read/write is a SECURITY DEFINER function that calls `_require_platform_admin()` inside the database, so the page
+  guard is only a convenience. The portal returns account and subscription facts only, never sales, stock, customers or invoices.
+- Actions: extend by N days, change plan, suspend/restore. Each is written to `admin_audit` (who, what, when). A suspended business
+  loses access everywhere (pages, actions, API) and cannot start a payment; paying never lifts a suspension (`subscriptions.suspended`).
+
 ## Roadmap
 
 All five planned phases are built. Known follow-ups:

@@ -21,6 +21,8 @@ The AI assistant needs `ANTHROPIC_API_KEY` in the server environment (optional `
 
 **Paystack:** set `PAYSTACK_SECRET_KEY` and `NEXT_PUBLIC_SITE_URL` in your hosting environment (never commit them), then in the Paystack dashboard set the webhook URL to `<your site>/api/paystack/webhook`. Use a `sk_test_...` key until you are ready to take real payments.
 
+**Admin portal:** register your own account first, then set `PLATFORM_ADMIN_EMAIL` to that email (with `DATABASE_MIGRATION_URL` for one deploy). The deploy script makes that account a platform admin; open `/admin`.
+
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the design and security model.
 
 ## Setup

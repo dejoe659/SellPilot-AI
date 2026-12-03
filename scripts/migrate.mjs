@@ -58,6 +58,16 @@ try {
     await client.query(`alter role sellpilot_app login password ${client.escapeLiteral(appPassword)}`);
     console.log("sellpilot_app login password set.");
   }
+  // Optional: make one registered user a platform admin (bound by user id, so changing the email later cannot hand it on).
+  const adminEmail = process.env.PLATFORM_ADMIN_EMAIL?.trim().toLowerCase();
+  if (adminEmail) {
+    const r = await client.query(
+      "insert into public.platform_admins (user_id) select id from public.users where lower(email) = $1 on conflict do nothing returning user_id",
+      [adminEmail],
+    );
+    const exists = await client.query("select 1 from public.platform_admins pa join public.users u on u.id = pa.user_id where lower(u.email) = $1", [adminEmail]);
+    console.log(exists.rowCount ? `Platform admin ready for ${adminEmail}${r.rowCount ? " (newly added)" : ""}.` : `No account with ${adminEmail} yet: register it first, then redeploy.`);
+  }
   const check = await client.query(
     "select (select count(*)::int from public.schema_migrations) as migrations, (select count(*)::int from information_schema.tables where table_schema='public') as tables, (select rolcanlogin from pg_roles where rolname='sellpilot_app') as app_login",
   );

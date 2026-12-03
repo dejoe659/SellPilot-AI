@@ -6,7 +6,9 @@ import type { SubscriptionAccess } from "@/lib/auth/context";
 export function SubscriptionBanner({ sub, canPay }: { sub: SubscriptionAccess; canPay: boolean }) {
   if (sub.active && sub.daysLeft > 5) return null;
   const trial = sub.status === "trialing";
-  const text = !sub.active
+  const text = sub.suspended
+    ? "This account is suspended. Please contact support."
+    : !sub.active
     ? `Your ${trial ? "free trial" : "subscription"} has ended.`
     : `Your ${trial ? "free trial" : "subscription"} ends in ${sub.daysLeft} day${sub.daysLeft === 1 ? "" : "s"}.`;
   return (
